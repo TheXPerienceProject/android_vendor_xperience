@@ -66,10 +66,6 @@ PRODUCT_PRODUCT_PROPERTIES += \
     ro.config.notification_sound=Notification_H.ogg \
     ro.config.alarm_alert=Xperia_alarm.ogg
 
-# IORap app launch prefetching using Perfetto traces and madvise
-PRODUCT_PRODUCT_PROPERTIES += \
-    ro.iorapd.enable=true
-
 # EGL - Blobcache configuration
 PRODUCT_SYSTEM_EXT_PROPERTIES += \
     ro.egl.blobcache.multifile=true \
