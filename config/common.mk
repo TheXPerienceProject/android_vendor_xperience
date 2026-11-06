@@ -337,6 +337,9 @@ SELINUX_IGNORE_NEVERALLOWS := true
 PRODUCT_PACKAGES += \
     xio_model.tflite
 
+# Use one scudo TSD per CPU
+MALLOC_SCUDO_TSDS_MAX := true
+
 # Enable background blur for widget picker
 PRODUCT_SYSTEM_EXT_PROPERTIES += \
     ro.launcher.depth.widget=true
