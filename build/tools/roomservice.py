@@ -214,6 +214,12 @@ def add_to_manifest(repositories, fallback_branch = None):
         if 'remote' in repository:
             repo_remote = repository['remote']
         repo_name = repository['repository']
+        # If the remote is not the default XPerience one, keep the name as-is
+        # (it may already include the organization, e.g. "LineageOS/..." or "fulanito/...")
+        if repo_remote != default_rem:
+            full_repo_name = repo_name
+        else:
+            full_repo_name = "TheXPerienceProject/%s" % repo_name
         repo_target = repository['target_path']
         print('Checking if %s is fetched from %s' % (repo_target, repo_name))
         if is_in_manifest(repo_target):
@@ -222,7 +228,7 @@ def add_to_manifest(repositories, fallback_branch = None):
 
         print('Adding dependency: TheXPerienceProject/%s -> %s' % (repo_name, repo_target))
         project = ElementTree.Element("project", attrib = { "path": repo_target,
-            "remote": repo_remote, "name": "TheXPerienceProject/%s" % repo_name })
+            "remote": repo_remote, "name": full_repo_name })
 
         if 'revision' in repository:
             project.set('revision',repository['revision'])
