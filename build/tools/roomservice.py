@@ -127,7 +127,7 @@ def get_manifest_path():
 def get_default_revision():
     m = ElementTree.parse(".repo/manifests/xperience-default.xml")
 
-    for d in lm.findall("remote"):
+    for d in m.findall("remote"):
         if d.get("name") == "xpe":
             r = d.get('revision')
             return r.replace('refs/heads/', '').replace('refs/tags/', '')
@@ -148,15 +148,19 @@ def get_from_manifest(devicename):
     return None
 
 def is_in_manifest(projectpath):
-    try:
-        lm = ElementTree.parse(".repo/local_manifests/roomservice.xml")
-        lm = lm.getroot()
-    except:
-        lm = ElementTree.Element("manifest")
-
-    for localpath in lm.findall("project"):
-        if localpath.get("path") == projectpath:
-            return True
+    # Check all local manifests to avoid overwriting user's custom files
+    local_manifests_dir = '.repo/local_manifests'
+    if os.path.exists(local_manifests_dir):
+        for filename in os.listdir(local_manifests_dir):
+            if filename.endswith('.xml'):
+                try:
+                    lm = ElementTree.parse(os.path.join(local_manifests_dir, filename))
+                    lm = lm.getroot()
+                    for localpath in lm.findall("project"):
+                        if localpath.get("path") == projectpath:
+                            return True
+                except:
+                    pass
 
     # Search in main manifest, too
     try:
@@ -210,23 +214,30 @@ def add_to_manifest(repositories, fallback_branch = None):
         lm = ElementTree.Element("manifest")
 
     for repository in repositories:
-        repo_remote = default_rem
+        repo_name = repository['repository']
+        repo_target = repository['target_path']
+
+        # Determine remote: explicit > inferred from name > default
         if 'remote' in repository:
             repo_remote = repository['remote']
-        repo_name = repository['repository']
-        # If the remote is not the default XPerience one, keep the name as-is
-        # (it may already include the organization, e.g. "LineageOS/..." or "fulanito/...")
-        if repo_remote != default_rem:
-            full_repo_name = repo_name
+        elif '/' in repo_name:
+            repo_remote = "github"
         else:
+            repo_remote = default_rem
+
+        # Determine full repo name
+        if repo_remote == default_rem and '/' not in repo_name:
             full_repo_name = "TheXPerienceProject/%s" % repo_name
-        repo_target = repository['target_path']
-        print('Checking if %s is fetched from %s' % (repo_target, repo_name))
+        else:
+            full_repo_name = repo_name
+
+        print('Checking if %s is fetched from %s' % (repo_target, full_repo_name))
+
         if is_in_manifest(repo_target):
-            print('TheXPerienceProject/%s already fetched to %s' % (repo_name, repo_target))
+            print('%s already fetched to %s' % (full_repo_name, repo_target))
             continue
 
-        print('Adding dependency: TheXPerienceProject/%s -> %s' % (repo_name, repo_target))
+        print('Adding dependency: %s -> %s' % (full_repo_name, repo_target))
         project = ElementTree.Element("project", attrib = { "path": repo_target,
             "remote": repo_remote, "name": full_repo_name })
 
@@ -260,12 +271,15 @@ def fetch_dependencies(repo_path, fallback_branch = None):
         fetch_list = []
 
         for dependency in dependencies:
-            if not is_in_manifest(dependency['target_path']):
+            path = dependency['target_path']
+            # Check if it's already in a manifest OR if the folder physically exists
+            # This prevents overwriting local changes and force-syncing existing trees
+            if not is_in_manifest(path) and not os.path.exists(path):
                 fetch_list.append(dependency)
-                syncable_repos.append(dependency['target_path'])
-                verify_repos.append(dependency['target_path'])
+                syncable_repos.append(path)
+                verify_repos.append(path)
             else:
-                verify_repos.append(dependency['target_path'])
+                verify_repos.append(path)
 
         dependencies_file.close()
 
@@ -299,9 +313,9 @@ else:
         repo_name = repository['name']
         if re.match(r"^android_device_[^_]*_" + device + "$", repo_name):
             print("Found repository: %s" % repository['name'])
-            
+
             manufacturer = repo_name.replace("android_device_", "").replace("_" + device, "")
-            
+
             default_revision = get_default_revision()
             print("Default revision: %s" % default_revision)
             print("Checking branch info")
@@ -314,10 +328,10 @@ else:
                 githubreq = urllib.request.Request(repository['tags_url'].replace('{/tag}', ''))
                 add_auth(githubreq)
                 result.extend (json.loads(urllib.request.urlopen(githubreq).read().decode()))
-            
+
             repo_path = "device/%s/%s" % (manufacturer, device)
             adding = {'repository':repo_name,'target_path':repo_path}
-            
+
             fallback_branch = None
             if not has_branch(result, default_revision):
                 if os.getenv('ROOMSERVICE_BRANCHES'):
@@ -336,11 +350,14 @@ else:
                     print("Use the ROOMSERVICE_BRANCHES environment variable to specify a list of fallback branches.")
                     sys.exit()
 
-            add_to_manifest([adding], fallback_branch)
-
-            print("Syncing repository to retrieve project.")
-            os.system('repo sync --force-sync %s' % repo_path)
-            print("Repository synced!")
+            # Only add and sync if the repo doesn't already exist locally and isn't in a manifest
+            if not is_in_manifest(repo_path) and not os.path.exists(repo_path):
+                add_to_manifest([adding], fallback_branch)
+                print("Syncing repository to retrieve project.")
+                os.system('repo sync --force-sync %s' % repo_path)
+                print("Repository synced!")
+            else:
+                print("Repository %s already exists locally or is in a manifest. Skipping sync to preserve local changes." % repo_path)
 
             fetch_dependencies(repo_path, fallback_branch)
             print("Done")
