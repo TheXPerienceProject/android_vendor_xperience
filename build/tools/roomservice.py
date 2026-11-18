@@ -147,7 +147,15 @@ def get_from_manifest(devicename):
 
     return None
 
-def is_in_manifest(projectpath):
+def get_from_manifest_project_paths(manifest_path):
+    try:
+        m = ElementTree.parse(manifest_path)
+        m = m.getroot()
+        return [x.get('path') for x in m.findall('project')]
+    except Exception:
+        return []
+
+def is_in_manifest(tag, attr, attr_value):
     # Check all local manifests to avoid overwriting user's custom files
     local_manifests_dir = '.repo/local_manifests'
     if os.path.exists(local_manifests_dir):
@@ -156,8 +164,8 @@ def is_in_manifest(projectpath):
                 try:
                     lm = ElementTree.parse(os.path.join(local_manifests_dir, filename))
                     lm = lm.getroot()
-                    for localpath in lm.findall("project"):
-                        if localpath.get("path") == projectpath:
+                    for localpath in lm.findall(tag):
+                        if localpath.get(attr) == attr_value:
                             return True
                 except:
                     pass
@@ -169,87 +177,85 @@ def is_in_manifest(projectpath):
     except:
         lm = ElementTree.Element("manifest")
 
-    for localpath in lm.findall("project"):
-        if localpath.get("path") == projectpath:
+    for localpath in lm.findall(tag):
+        if localpath.get(attr) == attr_value:
             return True
 
     # ... and don't forget the Xperience additions
-    try:
-        lm = ElementTree.parse(".repo/manifests/xpe-aosp.xml")
-        lm = lm.getroot()
-    except:
-        lm = ElementTree.Element("manifest")
+    for manifest_file in [".repo/manifests/xpe-aosp.xml", ".repo/manifests/caf.xml", ".repo/manifests/xperience-default.xml"]:
+        try:
+            lm = ElementTree.parse(manifest_file)
+            lm = lm.getroot()
+        except:
+            lm = ElementTree.Element("manifest")
 
-    for localpath in lm.findall("project"):
-        if localpath.get("path") == projectpath:
-            return True
-
-    try:
-        lm = ElementTree.parse(".repo/manifests/caf.xml")
-        lm = lm.getroot()
-    except:
-        lm = ElementTree.Element("manifest")
-
-    for localpath in lm.findall("project"):
-        if localpath.get("path") == projectpath:
-            return True
-
-    try:
-        lm = ElementTree.parse(".repo/manifests/xperience-default.xml")
-        lm = lm.getroot()
-    except:
-        lm = ElementTree.Element("manifest")
-
-    for localpath in lm.findall("project"):
-        if localpath.get("path") == projectpath:
-            return True
+        for localpath in lm.findall(tag):
+            if localpath.get(attr) == attr_value:
+                return True
 
     return False
 
-def add_to_manifest(repositories, fallback_branch = None):
+def add_to_manifest(dependencies, fallback_branch = None):
     try:
         lm = ElementTree.parse(".repo/local_manifests/roomservice.xml")
         lm = lm.getroot()
     except:
         lm = ElementTree.Element("manifest")
 
-    for repository in repositories:
-        repo_name = repository['repository']
-        repo_target = repository['target_path']
+    for dependency in dependencies:
+        dependency_type = dependency.get('type', 'project')
 
-        # Determine remote: explicit > inferred from name > default
-        if 'remote' in repository:
-            repo_remote = repository['remote']
-        elif '/' in repo_name:
-            repo_remote = "github"
+        if dependency_type == 'kernel':
+            include_name = f'manifests/snippets/kernel-{dependency["version"]}.xml'
+            print('Checking if %s is included' % include_name)
+            if is_in_manifest('include', 'name', include_name):
+                print('%s already included' % include_name)
+                continue
+
+            include = ElementTree.Element('include', attrib={'name': include_name})
+            print('Adding dependency include: %s' % include_name)
+            lm.append(include)
+
+        elif dependency_type == 'project':
+            repo_name = dependency['repository']
+            repo_target = dependency['target_path']
+
+            # Determine remote: explicit > inferred from name > default
+            if 'remote' in dependency:
+                repo_remote = dependency['remote']
+            elif '/' in repo_name:
+                repo_remote = "github"
+            else:
+                repo_remote = default_rem
+
+            # Determine full repo name
+            if repo_remote == default_rem and '/' not in repo_name:
+                full_repo_name = "TheXPerienceProject/%s" % repo_name
+            else:
+                full_repo_name = repo_name
+
+            print('Checking if %s is fetched from %s' % (repo_target, full_repo_name))
+
+            if is_in_manifest('project', 'path', repo_target):
+                print('%s already fetched to %s' % (full_repo_name, repo_target))
+                continue
+
+            print('Adding dependency: %s -> %s' % (full_repo_name, repo_target))
+            project = ElementTree.Element("project", attrib = { "path": repo_target,
+                "remote": repo_remote, "name": full_repo_name })
+
+            if 'revision' in dependency:
+                project.set('revision', dependency['revision'])
+            elif fallback_branch:
+                print("Using fallback revision %s for %s" % (fallback_branch, repo_name))
+                project.set('revision', fallback_branch)
+            else:
+                print("Using default revision for %s" % repo_name)
+
+            lm.append(project)
         else:
-            repo_remote = default_rem
-
-        # Determine full repo name
-        if repo_remote == default_rem and '/' not in repo_name:
-            full_repo_name = "TheXPerienceProject/%s" % repo_name
-        else:
-            full_repo_name = repo_name
-
-        print('Checking if %s is fetched from %s' % (repo_target, full_repo_name))
-
-        if is_in_manifest(repo_target):
-            print('%s already fetched to %s' % (full_repo_name, repo_target))
-            continue
-
-        print('Adding dependency: %s -> %s' % (full_repo_name, repo_target))
-        project = ElementTree.Element("project", attrib = { "path": repo_target,
-            "remote": repo_remote, "name": full_repo_name })
-
-        if 'revision' in repository:
-            project.set('revision',repository['revision'])
-        elif fallback_branch:
-            print("Using fallback revision %s for %s" % (fallback_branch, repo_name))
-            project.set('revision', fallback_branch)
-        else:
-            print("Using default revision for %s" % repo_name)
-
-        lm.append(project)
+            print('Unsupported dependency type: %s' % dependency_type)
+            sys.exit(1)
 
     indent(lm, 0)
     raw_xml = ElementTree.tostring(lm).decode()
@@ -271,15 +277,29 @@ def fetch_dependencies(repo_path, fallback_branch = None):
         fetch_list = []
 
         for dependency in dependencies:
-            path = dependency['target_path']
-            # Check if it's already in a manifest OR if the folder physically exists
-            # This prevents overwriting local changes and force-syncing existing trees
-            if not is_in_manifest(path) and not os.path.exists(path):
-                fetch_list.append(dependency)
-                syncable_repos.append(path)
-                verify_repos.append(path)
+            dependency_type = dependency.get('type', 'project')
+
+            if dependency_type == 'kernel':
+                include_name = f'manifests/snippets/kernel-{dependency["version"]}.xml'
+                if not is_in_manifest('include', 'name', include_name):
+                    fetch_list.append(dependency)
+                    # Los proyectos del snippet se sincronizan directamente
+                    snippet_paths = get_from_manifest_project_paths(f'.repo/{include_name}')
+                    syncable_repos += snippet_paths
+                # No se añade a verify_repos porque el snippet no es un repo local
+
+            elif dependency_type == 'project':
+                path = dependency['target_path']
+                # Protección: no añadir ni sincronizar si ya existe físicamente o en un manifiesto
+                if not is_in_manifest('project', 'path', path) and not os.path.exists(path):
+                    fetch_list.append(dependency)
+                    syncable_repos.append(path)
+                    verify_repos.append(path)
+                else:
+                    verify_repos.append(path)
             else:
-                verify_repos.append(path)
+                print('Unsupported dependency type: %s' % dependency_type)
+                sys.exit(1)
 
         dependencies_file.close()
 
@@ -330,7 +350,7 @@ else:
                 result.extend (json.loads(urllib.request.urlopen(githubreq).read().decode()))
 
             repo_path = "device/%s/%s" % (manufacturer, device)
-            adding = {'repository':repo_name,'target_path':repo_path}
+            adding = {'repository': repo_name, 'target_path': repo_path}
 
             fallback_branch = None
             if not has_branch(result, default_revision):
@@ -351,7 +371,7 @@ else:
                     sys.exit()
 
             # Only add and sync if the repo doesn't already exist locally and isn't in a manifest
-            if not is_in_manifest(repo_path) and not os.path.exists(repo_path):
+            if not is_in_manifest('project', 'path', repo_path) and not os.path.exists(repo_path):
                 add_to_manifest([adding], fallback_branch)
                 print("Syncing repository to retrieve project.")
                 os.system('repo sync --force-sync %s' % repo_path)
