@@ -37,4 +37,11 @@
     <string name="proper_seekbar_default_value">Default</string>
     <string name="proper_seekbar_default_value_to_set">Default value: <xliff:g id="v">%s</xliff:g>\nLong press to set</string>
     <string name="proper_seekbar_default_value_is_set">Default value is set</string>
+
+    <!-- One UI 9 Color Picker -->
+    <string name="oneui_cp_tab_spectrum">Spectrum</string>
+    <string name="oneui_cp_tab_swatches">Swatches</string>
+    <string name="oneui_cp_hex_label">Hex</string>
+    <string name="oneui_cp_recent">Recently used</string>
+    <string name="oneui_cp_done">Done</string>
 </resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 The XPerience Project -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="oneui_cp_tab_spectrum">Espectro</string>
+    <string name="oneui_cp_tab_swatches">Muestras</string>
+    <string name="oneui_cp_hex_label">Hex</string>
+    <string name="oneui_cp_recent">Usados recientemente</string>
+    <string name="oneui_cp_done">Listo</string>
+</resources>
