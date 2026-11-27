@@ -527,7 +527,10 @@ PRODUCT_PACKAGES += \
 # XPerience Overlays
 PRODUCT_PACKAGES += \
     NavigationBarNoHint \
-    XPerienceBlackThemeOverlay
+    XPerienceBlackThemeOverlay \
+    OneUiAndroidIconsOverlay \
+    OneUiSettingsIconsOverlay \
+    OneUiSystemUIIconsOverlay
 
 # Wi-Fi Icons
 PRODUCT_PACKAGES += \
