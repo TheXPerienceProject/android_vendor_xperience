@@ -31,4 +31,7 @@
 
     <!-- Whether vibrate icon is shown in the status bar by default. -->
     <integer name="def_statusBarVibrateIconEnabled">1</integer>
+
+    <!-- Default lockscreen clock face JSON on clean install -->
+    <string name="def_lock_screen_custom_clock_face" translatable="false"><![CDATA[{"clockId":"LiquidGlassClock"}]]></string>
 </resources>

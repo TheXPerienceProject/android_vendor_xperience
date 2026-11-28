@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 The XPerience Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Default lockscreen clock ID when none is set by user -->
+    <string name="lockscreen_clock_id_fallback" translatable="false">LiquidGlassClock</string>
+</resources>
