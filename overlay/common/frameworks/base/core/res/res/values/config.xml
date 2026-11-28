@@ -302,7 +302,14 @@
         <item>device_personalization_services/EchoSmartspace__enable_travel_features_type_merge=true</item>
         <item>device_personalization_services/EchoSmartspace__enable_trip_bundle_ambient_data=false</item>
         <item>device_personalization_services/EchoSmartspace__enable_wallet_suggestions=false</item>
+        <item>device_personalization_services/EchoSmartspace__enable_weather_always_sent_to_dream=true</item>
         <item>device_personalization_services/EchoSmartspace__enable_weather_data_extras=true</item>
+        <item>device_personalization_services/EchoSmartspace__enable_ambient_data_predictor=true</item>
+        <item>device_personalization_services/EchoSmartspace__enable_ambient_data_wrapper=true</item>
+        <item>device_personalization_services/EchoSmartspace__enable_location_ambient_data=true</item>
+        <item>device_personalization_services/Echo__smartspace_enable_private_weather=true</item>
+        <item>device_personalization_services/Echo__smartspace_enable_weather_data_pull_scheduler=true</item>
+        <item>device_personalization_services/Echo__smartspace_enable_weather_data_pull_scheduler_use_location=true</item>
         <item>device_personalization_services/EchoSmartspace__enable_weather_reminder_extraction_homescreen=true</item>
         <item>device_personalization_services/EchoSmartspace__enable_weather_reminder_extraction_lockscreen=true</item>
         <item>device_personalization_services/EchoSmartspace__enable_weather_removal_as_secondary_card_home=true</item>
