@@ -281,9 +281,10 @@ PRODUCT_PRODUCT_PROPERTIES += \
     ro.modversion=$(XPE_VERSION) \
     ro.xpe.model=$(XPERIENCE_BUILD) \
     ro.xpe.device=$(XPERIENCE_BUILD) \
-    ro.xpe.codename="UMBRA MORTIS REGNUM" \
     ro.xpelegal.url=http://thexperienceproject.klozz.dev/legal/ \
     ro.boot.vendor.overlay.theme=com.android.internal.systemui.navbar.gestural
+
+TARGET_PRODUCT_PROP += vendor/xperience/config/product.prop
 
 PRODUCT_CFI_EXCLUDE_PATHS += \
     external/wpa_supplicant_8/wpa_supplicant \
