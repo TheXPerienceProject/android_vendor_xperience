@@ -709,13 +709,18 @@ class CherryPicker:
         self,
         change: PickableChange,
         target_path: Path,
-        dry_run: bool = False
+        dry_run: bool = False,
+        auto_push: bool = False,
+        push_branch: Optional[str] = None,
     ) -> Tuple[bool, str, List[str]]:
         if not target_path.is_dir():
             return False, f"Directory '{target_path}' does not exist on disk", []
 
         if dry_run:
-            return True, f"[SIMULATION] git fetch {change.fetch_url} {change.ref_or_sha} && git cherry-pick FETCH_HEAD", []
+            push_hint = ""
+            if auto_push:
+                push_hint = f" && git push <xpe-remote> HEAD:refs/heads/{push_branch or '<current-branch>'}"
+            return True, f"[SIMULATION] git fetch {change.fetch_url} {change.ref_or_sha} && git cherry-pick FETCH_HEAD{push_hint}", []
 
         # Check git status for uncommitted tracked changes (ignore untracked files like loose .patch, .txt, etc.)
         status = subprocess.run(
@@ -739,6 +744,11 @@ class CherryPicker:
             # Check if it was already applied
             if "The previous cherry-pick is now empty" in cp_res.stderr or "nothing to commit" in cp_res.stdout:
                 subprocess.run(["git", "-C", str(target_path), "cherry-pick", "--abort"], check=False)
+                if auto_push:
+                    push_ok, push_info = self._auto_push(target_path, push_branch=push_branch)
+                    if push_ok:
+                        return True, f"Already applied → pushed to {push_info}", []
+                    return True, f"Already applied (push skipped: {push_info})", []
                 return True, "Already applied (empty commit)", []
 
             # Check conflicted files before aborting
@@ -752,7 +762,69 @@ class CherryPicker:
             detail_errs = conflict_files if conflict_files else [cp_res.stderr.strip() or cp_res.stdout.strip()]
             return False, "Merge conflict encountered during cherry-pick (aborted cleanly)", detail_errs
 
+        # 3. Auto-push (solo si el usuario lo pidió)
+        if auto_push:
+            push_ok, push_info = self._auto_push(target_path, push_branch=push_branch)
+            if push_ok:
+                return True, f"Successfully applied → pushed to {push_info}", []
+            return True, f"Successfully applied (push skipped: {push_info})", []
+
         return True, "Successfully applied", []
+
+    # ------------------------------------------------------------------
+    # Auto-push helpers (solo si el remote apunta a thexperienceproject)
+    # ------------------------------------------------------------------
+
+    def _find_xpe_remote(self, repo_path: Path) -> Optional[str]:
+        """Devuelve el remote cuyo NAME o URL sea de XPerience."""
+        try:
+            res = subprocess.run(
+                ["git", "-C", str(repo_path), "remote", "-v"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False
+            )
+            seen = set()
+            for line in res.stdout.splitlines():
+                parts = line.split()
+                if len(parts) < 2:
+                    continue
+                name, url = parts[0], parts[1].lower()
+                if name in seen:
+                    continue
+                seen.add(name)
+                if (name.lower() in ("xpe", "xperience", "thexperienceproject")
+                        or "thexperienceproject" in url
+                        or "xperience" in url):
+                    return name
+        except Exception:
+            pass
+        return None
+
+    def _auto_push(self, repo_path: Path, push_branch: Optional[str] = None) -> Tuple[bool, str]:
+        """Hace push del HEAD actual al remote de XPerience (si existe)."""
+        remote = self._find_xpe_remote(repo_path)
+        if not remote:
+            return False, "no thexperienceproject/xpe remote"
+
+        if push_branch:
+            branch = push_branch
+        else:
+            br_res = subprocess.run(
+                ["git", "-C", str(repo_path), "rev-parse", "--abbrev-ref", "HEAD"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False
+            )
+            branch = br_res.stdout.strip()
+            if not branch or branch == "HEAD":
+                return False, "detached HEAD (use --push-branch)"
+
+        push_res = subprocess.run(
+            ["git", "-C", str(repo_path), "push", remote, f"HEAD:refs/heads/{branch}"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False
+        )
+        if push_res.returncode == 0:
+            return True, f"{remote}/{branch}"
+
+        err_lines = (push_res.stderr.strip() or push_res.stdout.strip()).splitlines()
+        return False, err_lines[-1] if err_lines else "push rejected"
 
 
 # ==============================================================================
@@ -826,6 +898,9 @@ Examples:
   # AOSP Security Bulletin Scraping:
   repo-pick asb 2026-11-01                   # Pick security bulletin patches from source.android.com
   repo-pick asb 2024-11-01 --version 14      # Filter patches for Android 14
+  repo-pick asb 2024-11-01 --auto-push       # Cherry-pick + push automático a thexperienceproject
+  repo-pick asb 2024-11-01 --auto-push --push-branch xpe-21.0
+                                             # Push al branch específico xpe-21.0 en el remote XPE
   repo-pick https://source.android.com/docs/security/bulletin/2024-11-01
 
   # Actions:
@@ -846,6 +921,8 @@ Examples:
     parser.add_argument("--remotes", default="xpe,lineage,los", help="Comma-separated allowed manifest remotes (default: xpe,lineage,los)")
     parser.add_argument("--include-manifest", action="store_true", help="Include manifest changes (default: excluded)")
     parser.add_argument("--generate-xml", action="store_true", help="Output local_manifest XML snippet for missing forks")
+    parser.add_argument("--auto-push", action="store_true", help="Auto git push al remote thexperienceproject tras un cherry-pick exitoso")
+    parser.add_argument("--push-branch", metavar="BRANCH", help="Branch destino en el remote XPE (ej: xpe-21.0). Por defecto usa el branch local actual.")
     parser.add_argument("-f", "--force", action="store_true", help="Continue even if some cherry-picks fail")
     parser.add_argument("--no-color", action="store_true", help="Disable terminal ANSI colors")
 
@@ -1058,6 +1135,9 @@ Examples:
         print(f"    {Colors.c(f'repo-pick {cmd_args} --apply', Colors.BOLD, Colors.BRIGHT_GREEN)}\n")
     else:
         UI.section("Executing Cherry-Picks", "🚀")
+        if parsed_args.auto_push:
+            push_target = parsed_args.push_branch or "<branch local actual>"
+            UI.info(f"Auto-push ACTIVADO → destino: {Colors.c(push_target, Colors.BOLD, Colors.BRIGHT_CYAN)}")
 
     picker = CherryPicker(top_dir)
     applied_count = 0
@@ -1079,16 +1159,32 @@ Examples:
             continue
 
         if is_dry_run:
-            ok, msg, details = picker.apply_change(c, target_path, dry_run=True)
+            ok, msg, details = picker.apply_change(
+                c, target_path, dry_run=True,
+                auto_push=parsed_args.auto_push,
+                push_branch=parsed_args.push_branch,
+            )
             print(f"  {Colors.c(prefix, Colors.DIM)} {ident} {c.subject[:42]}")
             print(f"         Path: {path_str}")
             print(f"         {Colors.c(msg, Colors.DIM, Colors.CYAN)}")
             applied_count += 1
         else:
             print(f"  {Colors.c(prefix, Colors.CYAN, Colors.BOLD)} Cherry-picking {ident}: {c.subject[:40]} ...", end="", flush=True)
-            ok, msg, details = picker.apply_change(c, target_path, dry_run=False)
+            ok, msg, details = picker.apply_change(
+                c, target_path, dry_run=False,
+                auto_push=parsed_args.auto_push,
+                push_branch=parsed_args.push_branch,
+            )
             if ok:
-                print(f" {Colors.c('DONE', Colors.GREEN, Colors.BOLD)}")
+                extra = ""
+                if parsed_args.auto_push:
+                    if "pushed to" in msg:
+                        pushed_to = msg.split("pushed to ", 1)[1]
+                        extra = f" {Colors.c('→ ' + pushed_to, Colors.BRIGHT_CYAN, Colors.BOLD)}"
+                    elif "push skipped" in msg:
+                        push_reason = msg.split("push skipped: ", 1)[-1].rstrip(")")
+                        extra = f" {Colors.c(f'(push skipped: {push_reason})', Colors.DIM)}"
+                print(f" {Colors.c('DONE', Colors.GREEN, Colors.BOLD)}{extra}")
                 applied_count += 1
             else:
                 print(f" {Colors.c('FAILED', Colors.RED, Colors.BOLD)}")
