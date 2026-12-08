@@ -225,6 +225,8 @@ PROJECT_REMAPS: Dict[str, str] = {
     "LineageOS/android_vendor_lineage": "vendor/xperience",
     "android_vendor_lineage": "vendor/xperience",
     "vendor/lineage": "vendor/xperience",
+    "LineageOS/android_device_lineage_sepolicy": "device/xperience/sepolicy",
+    "device/lineage/sepolicy": "device/xperience/sepolicy",
 }
 
 
